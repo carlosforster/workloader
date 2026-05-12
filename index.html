@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carga de Trabalho</title>
+  <style>
+    :root { --bg-panel: #2a2a2a; --cell-default: #3b82f6; --cell-correct: #ffffff; --cell-wrong: #ef4444; }
+
+    * { box-sizing: border-box; margin: 0; }
+
+    body {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #121212;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    .panel {
+      background-color: var(--bg-panel);
+      padding: 40px;
+      border-radius: 24px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      transition: opacity 0.4s ease;
+    }
+
+    .grid.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .cell {
+      width: 110px;
+      height: 110px;
+      border-radius: 18px;
+      border: 5px solid #374151;
+      background-color: var(--cell-default);
+      color: #ffffff;
+      font-size: 2.5rem;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation; /* Melhora resposta ao toque no mobile */
+      transition: background-color 0.2s ease, transform 0.1s ease;
+    }
+
+    .cell:active { transform: scale(0.95); }
+    .cell.correct { background-color: var(--cell-correct); color: #111827; border-color: var(--cell-correct); cursor: default; }
+    .cell.wrong { background-color: var(--cell-wrong); color: #ffffff; cursor: not-allowed; }
+    .cell.disabled { pointer-events: none; opacity: 0.7; }
+
+    .instruction {
+      margin-top: 20px;
+      color: #9ca3af;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <div id="grid" class="grid"></div>
+    <div class="instruction">Toque nos números de 1 a 9 em ordem crescente</div>
+  </div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    let expected = 1;
+    let isRoundActive = false;
+    let inactivityTimer = null;
+
+    function logResult(result) {
+      const output = {
+        result: result,
+        timestamp: new Date().toISOString()
+      };
+      console.log(JSON.stringify(output));
+    }
+
+    // Fisher-Yates shuffle
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function initRound() {
+      // Limpa estado anterior
+      grid.innerHTML = '';
+      grid.classList.remove('hidden');
+      expected = 1;
+      isRoundActive = true;
+
+      // Gera permutação aleatória de 1 a 9
+      const numbers = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+      numbers.forEach(num => {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.textContent = num;
+        cell.addEventListener('click', () => handleCellClick(cell, num));
+        grid.appendChild(cell);
+      });
+
+      // Inicia timer de inatividade (15s)
+      startInactivityTimer();
+    }
+
+    function startInactivityTimer() {
+      clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(() => {
+        if (isRoundActive) {
+          isRoundActive = false;
+          endRound('TIMEOUT');
+        }
+      }, 15000);
+    }
+
+    function handleCellClick(cell, num) {
+      if (!isRoundActive) return;
+      if (cell.classList.contains('correct') || cell.classList.contains('wrong')) return;
+
+      // Qualquer interação reseta o timer de inatividade
+      startInactivityTimer();
+
+      if (num === expected) {
+        cell.classList.add('correct', 'disabled');
+        expected++;
+        if (expected > 9) {
+          isRoundActive = false;
+          endRound('SUCESSO');
+        }
+      } else {
+        isRoundActive = false;
+        cell.classList.add('wrong');
+        // Trava todos os botões durante os 5s de exibição
+        document.querySelectorAll('.cell').forEach(c => c.classList.add('disabled'));
+        endRound('FALHA');
+      }
+    }
+
+    function endRound(result) {
+      clearTimeout(inactivityTimer);
+      logResult(result);
+
+      if (result === 'SUCESSO') {
+        // Sucesso: some imediatamente, aguarda 15s para nova rodada
+        grid.classList.add('hidden');
+        setTimeout(initRound, 15000);
+      } 
+      else if (result === 'FALHA') {
+        // Falha: fica vermelho por 5s (sem apagar), depois some, aguarda 15s
+        setTimeout(() => {
+          grid.classList.add('hidden');
+          setTimeout(initRound, 15000);
+        }, 5000);
+      } 
+      else if (result === 'TIMEOUT') {
+        // Timeout: some por 5s e inicia nova rodada
+        grid.classList.add('hidden');
+        setTimeout(initRound, 5000);
+      }
+    }
+
+    // Inicia a primeira rodada automaticamente
+    initRound();
+  </script>
+</body>
+</html>
